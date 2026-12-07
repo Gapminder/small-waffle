@@ -17,28 +17,46 @@ export function releaseVersion(version, tag) {
   return version;
 }
 
+// Builds run synchronously, so do not reuse registry sockets that may have
+// expired while the Node event loop was blocked by Docker.
+async function registryRequest(url, options, { request, pause }) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      return await request(url, {
+        ...options,
+        headers: { ...options.headers, Connection: "close" },
+        signal: AbortSignal.timeout(30000),
+      });
+    } catch (error) {
+      if (attempt === 3) {
+        const cause = error.cause?.code || error.code || error.name || "network error";
+        throw new Error(`GHCR ${options.method || "GET"} ${new URL(url).pathname} failed after 3 attempts (${cause}); no tags changed by this check`);
+      }
+      await pause(attempt * 1000);
+    }
+  }
+}
+
 // A failed authentication or registry lookup is never treated as a missing tag.
-export async function releaseExists(repository, version, { user, token, request = fetch }) {
+export async function releaseExists(repository, version, { user, token, request = fetch, pause = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
   if (!user || !token) throw new Error("GHCR_USER and GHCR_TOKEN are required to check and publish releases");
   const url = new URL("https://ghcr.io/token");
   url.searchParams.set("service", "ghcr.io");
   url.searchParams.set("scope", `repository:${repository}:pull,push`);
   const authorization = `Basic ${Buffer.from(`${user}:${token}`).toString("base64")}`;
-  const auth = await request(url, {
+  const auth = await registryRequest(url, {
     headers: { Authorization: authorization },
-    signal: AbortSignal.timeout(30000),
-  });
+  }, { request, pause });
   if (!auth.ok) throw new Error(`GHCR authentication failed (HTTP ${auth.status}); no tags changed`);
   const { token: bearer, access_token: accessToken } = await auth.json();
   if (!(bearer || accessToken)) throw new Error("GHCR did not return a registry token");
-  const result = await request(`https://ghcr.io/v2/${repository}/manifests/${version}`, {
+  const result = await registryRequest(`https://ghcr.io/v2/${repository}/manifests/${version}`, {
     method: "HEAD",
     headers: {
       Authorization: `Bearer ${bearer || accessToken}`,
       Accept: "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json",
     },
-    signal: AbortSignal.timeout(30000),
-  });
+  }, { request, pause });
   if (result.ok) return true;
   if (result.status === 404) return false;
   throw new Error(`GHCR version lookup failed (HTTP ${result.status}); no tags changed`);

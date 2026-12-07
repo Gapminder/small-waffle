@@ -42,3 +42,44 @@ const app = "small-waffle";
     }), /authentication failed/);
     assert.equal(calls, 1);
   });
+
+test("network failure after a build is retried using fresh registry connections", async () => {
+  let authCalls = 0;
+  let manifestCalls = 0;
+  const waits = [];
+  const exists = await api.releaseExists("gapminder/example", "4.0.1", {
+    user: "fixture-user", token: "fixture-only",
+    pause: async ms => { waits.push(ms); },
+    request: async (url, options) => {
+      assert.equal(options.headers.Connection, "close");
+      if (new URL(url).pathname === "/token") {
+        authCalls++;
+        return new Response('{"token":"fixture-bearer"}');
+      }
+      manifestCalls++;
+      if (manifestCalls === 1) throw new TypeError("fetch failed", { cause: { code: "ECONNRESET" } });
+      return new Response(null, { status: 404 });
+    },
+  });
+  assert.equal(exists, false);
+  assert.equal(authCalls, 1);
+  assert.equal(manifestCalls, 2);
+  assert.deepEqual(waits, [1000]);
+});
+
+test("persistent registry network failures stop publishing with a useful, sanitized error", async () => {
+  let calls = 0;
+  await assert.rejects(api.releaseExists("gapminder/example", "4.0.1", {
+    user: "fixture-user", token: "do-not-print",
+    pause: async () => {},
+    request: async () => {
+      calls++;
+      throw new TypeError("fetch failed do-not-print", { cause: { code: "ECONNRESET" } });
+    },
+  }), error => {
+    assert.match(error.message, /GHCR GET \/token failed after 3 attempts \(ECONNRESET\)/);
+    assert(!error.message.includes("do-not-print"));
+    return true;
+  });
+  assert.equal(calls, 3);
+});
