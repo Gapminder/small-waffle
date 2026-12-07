@@ -252,6 +252,10 @@ export default function initRoutes(api) {
 
       ctx.status = status;
       ctx.set('Cache-Control', "no-store, max-age=0");
+      if (error && status === 503) {
+        ctx.body = error; // Explicitly expose the safe Fetcher diagnostic, not Koa's generic 503.
+        return;
+      }
       if (error) ctx.throw(status, error);
       if (redirect) ctx.redirect(redirect);
       if (success) ctx.body = success;

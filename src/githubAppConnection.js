@@ -48,3 +48,26 @@ export function getGithubAuthHandler(installationId) {
     return { username: 'x-access-token', password: token };
   };
 }
+
+// Used by /info to distinguish server configuration from a missing dataset.
+export async function checkGithubAppConnection(installationId, connect = getInstallationToken) {
+  installationId ||= process.env.WAFFLE_FETCHER_APP_INSTALLATION_ID;
+  const missing = [];
+  if (!installationId) missing.push("WAFFLE_FETCHER_APP_INSTALLATION_ID (or the dataset's waffle_fetcher_app_installation_id)");
+  if (!process.env.WAFFLE_FETCHER_APP_ID) missing.push("WAFFLE_FETCHER_APP_ID");
+  if (!process.env.WAFFLE_FETCHER_APP_PRIVATE_KEY_PATH) missing.push("WAFFLE_FETCHER_APP_PRIVATE_KEY_PATH");
+  if (missing.length) return "Waffle Fetcher is not configured. Set " + missing.join(", ") + " on the Waffle server.";
+  try {
+    const file = process.env.WAFFLE_FETCHER_APP_PRIVATE_KEY_PATH;
+    if (!fs.statSync(file).isFile()) throw new Error("Not a file");
+    fs.accessSync(file, fs.constants.R_OK);
+  } catch {
+    return "Waffle Fetcher's private key is missing or unreadable. Mount the PEM file and check WAFFLE_FETCHER_APP_PRIVATE_KEY_PATH.";
+  }
+  try {
+    if (await connect(installationId)) return null;
+  } catch {
+    // Do not return upstream request details, credentials, or filesystem paths.
+  }
+  return "Waffle Fetcher could not authenticate with GitHub. Check the App ID, private key, installation ID, and the server's connection to GitHub.";
+}

@@ -1,10 +1,11 @@
 {
   "name": "small-waffle",
-  "version": "4.0.0",
+  "version": "4.0.1",
   "description": "Lightweight Waffle Server.",
   "main": "index.js",
   "type": "module",
   "scripts": {
+    "test:diagnostics": "node --test test/diagnostics/*.test.mjs",
     "test:deploy": "node --test test/deploy/*.test.mjs",
     "start:api": "PORT=4444 VERBOSITY=4 nodemon index.js --ignore datasets/ --ignore events/ --ignore backup/",
     "start:sidecar": "SIDECAR_PORT=4445 VERBOSITY=4 nodemon git-ops-sidecar-process.index.js --watch git-ops-sidecar-process.index.js",

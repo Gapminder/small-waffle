@@ -82,3 +82,9 @@ This repo owns its [Dockerfile](Dockerfile) and [release workflow](.github/workf
 After committing a version bump in `package.json`, push a matching Git tag such as `v4.0.0`. GitHub Actions builds and checks AMD64 and ARM64 images and publishes the version and `latest` tags. You can also run **Actions → Publish container → Run workflow** on a committed branch. Your Mac needs neither Docker nor registry credentials.
 
 An existing version is skipped without moving `latest`. Deployment remains a separate choice: select a version or the digest from the workflow summary in Dokploy, preserving its existing environment and volumes. For first-time organization setup, see the [publishing guide](docs/PUBLISHING.md).
+
+## Waffle Fetcher diagnostics
+
+Authorized `/info/DATASET/BRANCH` requests check the configured GitHub App connection before reporting a missing dataset. Missing App settings, an unreadable PEM, or failed GitHub authentication return a descriptive 503 for Verkstad to display. If the Fetcher connection succeeds but the dataset is not loaded, the existing 404 remains. Query routes, dataset sync, and the public-only container policy are unchanged.
+
+Run `npm run test:diagnostics` after installing dependencies to check this behavior with synthetic data and no GitHub requests.

@@ -8,6 +8,7 @@ import {
 import { checkServerAccess, checkDatasetAccess } from "./accessControl.js";
 import { recordEvent } from "./event-analytics.js";
 import errors from "./api-errors.js";
+import { checkGithubAppConnection } from "./githubAppConnection.js";
 
 const CACHECONTROL_FOR_ERROR = "no-store, max-age=0";
 const CACHECONTROL_FOR_REDIRECT = "public, s-maxage=300, max-age=300";
@@ -59,7 +60,7 @@ export default async function redirectLogic({params, queryString, type, referer=
       return error("DATASET_NOT_CONFIGURED");
   
     const branchCommitMapping = datasetBranchCommitMapping[datasetSlug];
-    if (!branchCommitMapping) 
+    if (!branchCommitMapping && type !== "info")
       return error("DATASET_NOT_FOUND");
 
     const isServerOwner = checkServerAccess(user, "owner");
@@ -73,6 +74,14 @@ export default async function redirectLogic({params, queryString, type, referer=
       return error("DATASET_UNAUTHORIZED");
 
     
+    if (type === "info") {
+      if (dataset.is_private || dataset.waffleFetcherAppInstallationId || process.env.WAFFLE_FETCHER_APP_INSTALLATION_ID) {
+        const message = await checkGithubAppConnection(dataset.waffleFetcherAppInstallationId);
+        if (message) return { status: 503, error: message, cacheControl: CACHECONTROL_FOR_ERROR };
+      }
+      if (!branchCommitMapping) return error("DATASET_NOT_FOUND");
+    }
+
     const validationError = getValidationError && getValidationError();
     if (validationError)
       return error(validationError)
