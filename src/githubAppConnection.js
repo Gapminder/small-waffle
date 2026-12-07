@@ -34,7 +34,7 @@ export async function getInstallationToken(installationId) {
   const { token, expiresAt } = await auth({ type: 'installation', installationId });
   cached = { token, expiresAt: new Date(expiresAt).getTime(), installationId };
   Log.info(`🔓 Got new token from Github. It will expire in ${Math.round((cached.expiresAt - now)/60/1000)} min`);
-  Log.debug(`\x1b[33mDEBUG-ONLY INFO:`, token, expiresAt);
+
   return token;
 }
 

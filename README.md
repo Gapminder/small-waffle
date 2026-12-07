@@ -32,7 +32,9 @@ Both processes read `.env` if present. They can also read settings directly from
 
 Use the [Waffle pilot runbook in vizabi/deploy](https://github.com/vizabi/deploy/blob/main/WAFFLE.md) for the image build, Compose file, persistent volumes, and Dokploy setup. The container starts both processes and only exposes the API on port `3333`. Supply settings in the deployment environment; no `.env` is baked into the image.
 
-The first container deployment is **public-dataset-only** and should run alongside existing Waffle instances with its own server ID and volumes. The current standalone private-data deployment is not part of this pilot.
+Containers default to public-only mode. Starting with 4.1.0, set `WAFFLE_PUBLIC_ONLY=0` to allow private datasets; this also requires `SUPABASE_JWT_SECRET`. Private v2/v3 queries and assets require dataset access and return `private, no-store` cache headers. Direct file downloads are limited to configured asset directories, with the same access checks; raw CSV and Git metadata are not exposed.
+
+For GitHub App access, set `WAFFLE_FETCHER_APP_ID`, optionally `WAFFLE_FETCHER_APP_INSTALLATION_ID` as a default, and `WAFFLE_FETCHER_APP_PRIVATE_KEY_PATH`. Mount the PEM read-only at that container path and make it readable by the `node` user. A dataset's installation ID overrides the default. Do not set installation tokens or expiry dates manually.
 
 # USAGE
 //concept request
@@ -85,6 +87,6 @@ An existing version is skipped without moving `latest`. Deployment remains a sep
 
 ## Waffle Fetcher diagnostics
 
-Authorized `/info/DATASET/BRANCH` requests check the configured GitHub App connection before reporting a missing dataset. Missing App settings, an unreadable PEM, or failed GitHub authentication return a descriptive 503 for Verkstad to display. If the Fetcher connection succeeds but the dataset is not loaded, the existing 404 remains. Query routes, dataset sync, and the public-only container policy are unchanged.
+Authorized `/info/DATASET/BRANCH` requests check the configured GitHub App connection before reporting a missing dataset. Missing App settings, an unreadable PEM, or failed GitHub authentication return a descriptive 503 for Verkstad to display. If the Fetcher connection succeeds but the dataset is not loaded, the existing 404 remains. This connection check does not change dataset permissions.
 
 Run `npm run test:diagnostics` after installing dependencies to check this behavior with synthetic data and no GitHub requests.

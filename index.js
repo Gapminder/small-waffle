@@ -1,7 +1,7 @@
 import "./src/loadEnvironment.js";
 import Koa from "koa";
+import { noCacheErrors } from "./src/serveDatasetAsset.js";
 import Router from "koa-router";
-import serve from "koa-static";
 import jwt from "koa-jwt";
 import cors from '@koa/cors';
 import compress from "koa-compress";
@@ -45,6 +45,8 @@ app.use(cors({
   maxAge: 86400
 }));
 
+app.use(noCacheErrors);
+
 if(process.env.SUPABASE_JWT_SECRET) app.use(jwt({
   secret: process.env.SUPABASE_JWT_SECRET, 
   algorithms: ["HS256"],
@@ -65,9 +67,7 @@ if (process.env.NODE_ENV === 'test') {
 app.use(api.routes());
 
 app.use(compress());
-app.use(serve('datasets', {maxage: 14400*1000, setHeaders: (res, path, stats) => {
-  res.setHeader('Cache-Control', 'public, s-maxage=31536000, max-age=14400');
-}, defer: true})) 
+
 
 const server = app.listen(port);
 

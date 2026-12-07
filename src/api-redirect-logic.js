@@ -45,10 +45,12 @@ export default async function redirectLogic({params, queryString, type, referer=
     }
   
     function redirect(target, cacheControl = CACHECONTROL_FOR_REDIRECT) {
+      if (dataset.is_private !== false) cacheControl = "private, no-store, max-age=0";
       return {status: 302, redirect: `${target}${queryString?"?"+queryString:""}`, cacheControl};
     }
   
     function success(data, cacheControl = CACHECONTROL_FOR_SUCCESS){
+      if (dataset.is_private !== false) cacheControl = "private, no-store, max-age=0";
       return {status: 200, success: data, cacheControl};
     }
     
@@ -67,10 +69,10 @@ export default async function redirectLogic({params, queryString, type, referer=
     const canReadServer = checkServerAccess(user, "reader");
     const canReadDS = checkDatasetAccess( {sub: user?.sub, permalinkToken}, datasetSlug, "reader" );
     
-    if (type === "info" && !isServerOwner && !(dataset.is_private ? canReadServer && canReadDS : canReadServer) )
+    if (type === "info" && !isServerOwner && !(dataset.is_private !== false ? canReadServer && canReadDS : canReadServer) )
       return error("DATASET_UNAUTHORIZED");
 
-    if ((type === "query" || type === "asset") && dataset.is_private && !canReadDS )
+    if ((type === "query" || type === "asset") && dataset.is_private !== false && !canReadDS )
       return error("DATASET_UNAUTHORIZED");
 
     
