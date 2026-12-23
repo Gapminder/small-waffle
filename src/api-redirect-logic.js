@@ -18,7 +18,7 @@ export default async function redirectLogic({params, queryString, type, referer=
     const {datasetSlug, branch, commit, asset} = params; 
     const eventTemplate = {type, asset, datasetSlug, branch, commit, queryString, referer, api_version};
     
-    const knownErrors = errors(datasetSlug, branch, commit);
+    const knownErrors = errors(datasetSlug, branch, commit, api_version);
 
     function error(err, cacheControl = CACHECONTROL_FOR_ERROR){
       const knownError = knownErrors[err];

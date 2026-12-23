@@ -13,6 +13,7 @@ import {
 } from "./datasetManagement.js";
 
 import redirectLogic from "./api-redirect-logic.js"
+import { pinningRedirectBody } from "./api-errors.js";
 import { recordEvent, retrieveEvent } from "./event-analytics.js";
 import initEventRoutes from "./api-events.js";
 import DDFCsvReader from "@vizabi/reader-ddfcsv";
@@ -393,7 +394,12 @@ export default function initRoutes(api) {
     ctx.status = status;
     ctx.set('Cache-Control', cacheControl);
     if (error) ctx.throw(status, error);
-    if (redirect) ctx.redirect(redirect);
+    if (redirect) {
+      ctx.redirect(redirect);
+      // Explain the pinning to clients that do not follow redirects (the default curl gets only this body).
+      ctx.type = "text/plain";
+      ctx.body = pinningRedirectBody(redirect, "v3");
+    }
     if (success) ctx.body = success;  
   });
 

@@ -36,46 +36,56 @@ Containers default to public-only mode. Starting with 4.1.0, set `WAFFLE_PUBLIC_
 
 For GitHub App access, set `WAFFLE_FETCHER_APP_ID`, optionally `WAFFLE_FETCHER_APP_INSTALLATION_ID` as a default, and `WAFFLE_FETCHER_APP_PRIVATE_KEY_PATH`. Mount the PEM read-only at that container path and make it readable by the `node` user. A dataset's installation ID overrides the default. Do not set installation tokens or expiry dates manually.
 
-# USAGE
-//concept request
-http://localhost:4444/fasttrack?_language=sv-SE&select_key@=concept;&value@=concept/_type&=name;;&from=concepts
+## Querying data (`/v3`)
 
-the link should redirect from `/fasttrack` to `/fasttrack/master/COMMIT_HASH`
-and return a JSON object such as
+`/v3` is the current query route. A query is a [DDF query](https://open-numbers.github.io/ddf.html) encoded with **URLON 3** (the [`urlon`](https://www.npmjs.com/package/urlon) package, `^3`) and placed after `?`:
+
+```
+/v3/DATASET/BRANCH/COMMIT?QUERY
+```
+
+**URLs are pinned to a commit.** If the branch or commit is missing or unknown, the server answers `302` to the same query on the dataset's default branch and its current commit (the first 7 characters). Only the pinned URL returns data. Follow the redirect (`curl -L`; `fetch` does by default), or call the pinned URL directly. The redirect is cached for 5 minutes and the pinned response for much longer, so a new commit shows up within 5 minutes. A client that does not follow redirects gets a short plain-text explanation and the pinned URL in `Location`.
+
+In URLON 3, `$` opens an object, `@` an array, `=` a string and `:` a number or boolean, `;` closes, and `/` escapes a special character, so the operator `$in` is written `$/$in`. Build queries with `Urlon.stringify(query)` rather than by hand. Put the URL in single quotes in a shell, so that `$` is not expanded.
+
+```sh
+# concepts
+curl -L 'http://localhost:4444/v3/fasttrack?$language=en&select$key@=concept;&value@=concept_type&=name;;&from=concepts'
+
+# entities
+curl -L 'http://localhost:4444/v3/fasttrack?$language=en&select$key@=geo;&value@=name&=world_4region;;&from=entities&where$is--country:true'
+
+# datapoints: {select: {key: ["geo","time"], value: ["pop","lex"]}, from: "datapoints", where: {geo: {$in: ["swe","nor"]}, time: {$gte: 2000}}}
+curl -L 'http://localhost:4444/v3/fasttrack?$select$key@=geo&=time;&value@=pop&=lex;;&from=datapoints&where$geo$/$in@=swe&=nor;;&time$/$gte:2000'
+
+# concept and datapoint schemas
+curl -L 'http://localhost:4444/v3/fasttrack?$select$key@=key&=value;&value@;;&from=concepts.schema'
+curl -L 'http://localhost:4444/v3/fasttrack?$select$key@=key&=value;&value@;;&from=datapoints.schema'
+```
+
+The first redirects from `/v3/fasttrack` to `/v3/fasttrack/master/COMMIT` and returns, for example:
+
 ```
 {
-    "header": [
-        "concept",
-        "concept_type",
-        "name"
-    ],
+    "header": ["concept", "concept_type", "name"],
     "rows": [
-    [
-        "gini",
-        "measure",
-        "Gini coefficient"
-    ],[
-        "journakilled",
-        "measure",
-        "Number of journalists killed"
+        ["gini", "measure", "Gini coefficient"],
+        ["journakilled", "measure", "Number of journalists killed"],
+        ...
     ],
-    ...
+    "version": "COMMIT"
+}
 ```
 
+A query in the older syntax (`_select_key@=…`) fails on `/v3` with `400 Query failed to parse`. The error message gives the URLON 3 syntax and an example.
 
-//entity request
-http://localhost:4444/fasttrack/master?_language=en&select_key@=geo;&value@=world/_4region&=is--world/_4region;;&from=entities&where_$or@_un/_state:true
-http://localhost:3333/fasttrack/23e4dd45525ad1d0b7344f4935b7191972cf2ba1?_language=en&select_key@=geo;&value@=world/_4region&=is--world/_4region;;&from=entities&where_$or@_un/_state:true
-http://localhost:3333/fasttrack?_language=en&select_key@=geo;&value@=world/_4region&=is--world/_4region;;&from=entities&where_$or@_un/_state:true
+### The older `/v2` route
 
-//example of a datapoint request
-http://localhost:3333/fasttrack/master?_language=en&select_key@=geo&=time;&value@=pop&=lex&=gdp/_pcap;;&from=datapoints&where_geo=$geo;&join_$geo_key=geo&where_$or@_un/_state:true
+`/v2/DATASET/BRANCH/COMMIT?QUERY` takes the same queries encoded with the older URLON 2.1.0 (vendored in `static/vendor-urlon2.js`), where `_` quotes a string and `/_` escapes a character. It redirects the same way. It is kept for existing clients; use `/v3` for anything new.
 
-//example of a concept schema request
-http://localhost:3333/fasttrack/master?_select_key@=key&=value;&value@;;&from=concepts.schema
-
-//example of a datapoint schema request
-http://localhost:3333/fasttrack/master?_select_key@=key&=value;&value@;;&from=datapoints.schema
+```
+/v2/fasttrack?_language=en&select_key@=concept;&value@=concept/_type&=name;;&from=concepts
+```
 
 ## Publish a container with GitHub Actions
 
