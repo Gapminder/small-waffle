@@ -97,15 +97,17 @@ All routes are defined in `initRoutes(api)`. Key routes:
 | `/synconly/acl` | GET | Refresh ACL only (auth required: editor) |
 | `/synconly/dcl` | GET | Refresh dataset control list only (auth required: editor) |
 | `/info/:slug?/:branch?/:commit?` | GET | Dataset metadata (auth required: reader for private) |
-| `/v2/:slug/:branch?/:commit?/assets/:asset` | GET | Serve dataset assets (redirects to static path) |
-| `/v2/:slug/:branch?/:commit?` | GET | **Main data endpoint** — DDF query via URLON |
+| `/v3/:slug/:branch?/:commit?/assets/:asset` | GET | Serve dataset assets (redirects to static path) |
+| `/v3/:slug/:branch?/:commit?` | GET | **Main data endpoint**: DDF query encoded with URLON 3 |
+| `/v2/:slug/:branch?/:commit?/assets/:asset` | GET | Older asset route (same behaviour) |
+| `/v2/:slug/:branch?/:commit?` | GET | Older data endpoint: DDF query encoded with URLON 2.1.0 |
 | `/:slug/:branch?/:commit?` | GET | **Deprecated v1 API** (same as v2, to be removed in v3) |
 | `/events` | GET | List recorded events |
 | `/backupevents/:filename?` | GET | Backup events to disk |
 | `/resetevents` | GET | Reset all events (backs up first) |
 
 **Data query flow:**
-1. Client requests `/v2/{slug}?{urlon_query}`
+1. Client requests `/v3/{slug}?{urlon_query}`
 2. `redirectLogic` validates slug → resolves branch → resolves commit → redirects until fully resolved (302s with cache)
 3. Once slug/branch/commit are all known, the URLON query is parsed and passed to `DDFCsvReader.read(ddfQuery)`
 4. Result is transformed by `resultTransformer` into `{header: [...], rows: [[...], ...], version: "..."}`
@@ -236,18 +238,20 @@ Test coverage: status, sync auth, info (redirects, auth, success), assets (redir
 
 ## URL Query Format
 
-Queries use [URLON](https://www.npmjs.com/package/urlon) v2.1.0 encoding of [DDFQL](https://open-numbers.github.io/ddf.html) (DDF Query Language):
+`/v3` queries use [URLON](https://www.npmjs.com/package/urlon) 3 (`urlon` ^3, imported in `src/api.js`) to encode [DDFQL](https://open-numbers.github.io/ddf.html) (DDF Query Language):
 
 ```
-/v2/{slug}/{branch}/{commit}?{urlon_encoded_ddfql}
+/v3/{slug}/{branch}/{commit}?{urlon3_encoded_ddfql}
 ```
 
 Example (concepts schema):
 ```
-/v2/fasttrack/master/abc1234?_select_key@=key&=value;&value@;;&from=concepts.schema
+/v3/fasttrack/master/abc1234?$select$key@=key&=value;&value@;;&from=concepts.schema
 ```
 
-URLON uses `@` for arrays, `&` as separator, `;` as array/object close, `_` as quote prefix. Slashes in concept names are encoded as `/_`.
+URLON 3: `$` opens an object, `@` an array, `=` a string, `:` a number or boolean, `&` separates, `;` closes, `/` escapes (`$in` is written `$/$in`). Build queries with `Urlon.stringify`.
+
+`/v2` (`src/api-legacy.js`) uses the vendored URLON 2.1.0 (`static/vendor-urlon2.js`): `_` quotes a string and `/_` escapes, e.g. `/v2/fasttrack/master/abc1234?_select_key@=key&=value;&value@;;&from=concepts.schema`. Each route's `QUERY_PARSING_ERROR` names its own syntax and gives an example (`src/api-errors.js`), and an unpinned `/v3` query's 302 carries a plain-text body explaining the pinning.
 
 ---
 
